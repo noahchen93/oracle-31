@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Terra Odyssey - Immersive World Explorer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/three@0.139.2/build/three.min.js"></script>
+    <script src="https://unpkg.com/globe.gl@2.26.10/dist/globe.gl.min.js"></script>
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+    <link href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-black text-white overflow-x-hidden">
+    <div id="app" class="min-h-screen w-full relative">
+        <!-- Loading Screen -->
+        <div id="loading-screen" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black">
+            <div class="text-4xl font-geist-mono mb-8 tracking-wider">TERRA ODYSSEY</div>
+            <div class="w-64 h-1 bg-gray-800 rounded-full overflow-hidden">
+                <div id="loading-bar" class="h-full bg-gradient-to-r from-blue-500 to-teal-400 w-0 transition-all duration-300"></div>
+            </div>
+            <div id="loading-text" class="mt-4 text-gray-400 font-geist-mono text-sm">Initializing immersive experience...</div>
+        </div>
+
+        <!-- Main Header -->
+        <header class="fixed top-0 left-0 right-0 z-40 px-6 py-4 flex justify-between items-center bg-black/80 backdrop-blur-md border-b border-gray-800/50">
+            <div class="flex items-center">
+                <div class="logo font-geist-mono text-2xl tracking-tight mr-12">TERRA ODYSSEY</div>
+                <nav class="hidden md:flex space-x-8">
+                    <button data-view="globe" class="text-sm hover:text-teal-400 transition-colors">3D Globe</button>
+                    <button data-view="map" class="text-sm hover:text-teal-400 transition-colors">Map Atlas</button>
+                    <button data-view="culture" class="text-sm hover:text-teal-400 transition-colors">Cultural Hub</button>
+                    <button data-view="weather" class="text-sm hover:text-teal-400 transition-colors">Weather Lens</button>
+                </nav>
+            </div>
+            <div class="flex items-center space-x-4">
+                <button id="search-toggle" class="p-2 rounded-full hover:bg-gray-800 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                </button>
+                <button id="mode-toggle" class="p-2 rounded-full hover:bg-gray-800 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 12.7-8.58 3.92a2 2 0 0 1-1.66 0L2 12.72"/><path d="m22 17.7-8.58 3.92a2 2 0 0 1-1.66 0L2 17.72"/></svg>
+                </button>
+            </div>
+        </header>
+
+        <!-- Search Overlay -->
+        <div id="search-overlay" class="fixed inset-0 z-50 bg-black/90 backdrop-blur-lg flex items-start justify-center pt-32 px-4 opacity-0 pointer-events-none transition-opacity duration-300">
+            <div class="w-full max-w-3xl">
+                <div class="relative">
+                    <input type="text" id="global-search" placeholder="Search for countries, landmarks, or cultural aspects..." class="w-full bg-gray-900 border border-gray-700 rounded-lg px-4 py-3 pl-12 font-geist-mono focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    <button id="close-search" class="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-white">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </div>
+                <div id="search-results" class="mt-4 bg-gray-900 border border-gray-700 rounded-lg max-h-96 overflow-y-auto hidden">
+                    <!-- Search results will appear here -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <main class="relative">
+            <!-- 3D Globe View -->
+            <section id="globe-view" class="h-screen relative">
+                <div id="globe-container" class="absolute inset-0"></div>
+                
+                <div class="absolute bottom-0 left-0 right-0 p-6 pointer-events-none">
+                    <div id="country-info-card" class="bg-black/70 backdrop-blur-md border border-gray-800 rounded-lg p-6 max-w-md pointer-events-auto transform translate-y-full opacity-0 transition-all duration-500">
+                        <h2 id="country-name" class="text-2xl font-geist-mono mb-2">Select a country</h2>
+                        <div id="country-details" class="space-y-4">
+                            <p class="text-gray-400">Click on the globe to explore countries and their information.</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Globe Controls -->
+                <div class="absolute top-1/2 left-6 transform -translate-y-1/2 flex flex-col space-y-4">
+                    <button id="globe-zoom-in" class="p-2 bg-black/70 backdrop-blur-md border border-gray-800 rounded-full hover:bg-gray-800 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>
+                    </button>
+                    <button id="globe-zoom-out" class="p-2 bg-black/70 backdrop-blur-md border border-gray-800 rounded-full hover:bg-gray-800 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>
+                    </button>
+                    <button id="globe-reset" class="p-2 bg-black/70 backdrop-blur-md border border-gray-800 rounded-full hover:bg-gray-800 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+                    </button>
+                </div>
+                
+                <!-- Globe Layer Toggles -->
+                <div class="absolute top-24 right-6">
+                    <div class="flex flex-col space-y-2">
+                        <button id="weather-layer-toggle" class="p-3 bg-black/70 backdrop-blur-md border border-gray-800 rounded-lg text-sm flex items-center hover:bg-gray-800 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><path d="M12 2v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="M20 12h2"/><path d="m19.07 4.93-1.41 1.41"/><path d="M15.947 12.65a4 4 0 0 0-5.925-4.128"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"/></svg>
+                            Weather Layer
+                        </button>
+                        <button id="population-layer-toggle" class="p-3 bg-black/70 backdrop-blur-md border border-gray-800 rounded-lg text-sm flex items-center hover:bg-gray-800 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                            Population
+                        </button>
+                        <button id="culture-layer-toggle" class="p-3 bg-black/70 backdrop-blur-md border border-gray-800 rounded-lg text-sm flex items-center hover:bg-gray-800 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                            Cultural Layer
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2D Map View -->
+            <section id="map-view" class="h-screen fixed inset-0 transform translate-x-full transition-transform duration-700 ease-in-out">
+                <div id="map-container" class="h-full w-full"></div>
+                
+                <!-- Map Layer Controls -->
+                <div class="absolute top-24 right-6">
+                    <div class="flex flex-col space-y-2">
+                        <button id="historical-toggle" class="p-3 bg-black/70 backdrop-blur-md border border-gray-800 rounded-lg text-sm flex items-center hover:bg-gray-800 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>
+                            Historical Sites
+                        </button>
+                        <button id="museums-toggle" class="p-3 bg-black/70 backdrop-blur-md border border-gray-800 rounded-lg text-sm flex items-center hover:bg-gray-800 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><rect width="16" height="20" x="4" y="2" rx="2" ry="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/><path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/></svg>
+                            Museums & Galleries
+                        </button>
+                        <button id="parks-toggle" class="p-3 bg-black/70 backdrop-blur-md border border-gray-800 rounded-lg text-sm flex items-center hover:bg-gray-800 transition-colors">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-2"><path d="M17 14v10"/><path d="M7 14v10"/><path d="M17 14h-2.879a1 1 0 0 1-.707-.293l-1.122-1.122A1 1 0 0 0 11.586 12H7"/><path d="M17 9h-2.586a1 1 0 0 1-.707-.293L12.354 7.354A1 1 0 0 0 11.646 7H7"/><path d="M16 4h-2.172a1 1 0 0 1-.707-.293l-.707-.707A1 1 0 0 0 11.707 3H7"/></svg>
+                            Natural Parks
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Add Custom Landmark Button -->
+                <div class="absolute bottom-6 right-6">
+                    <button id="add-landmark" class="p-3 bg-black/70 backdrop-blur-md border border-gray-800 rounded-full hover:bg-gray-800 transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s-8-4.5-8-11.8a8 8 0 0 1 16 0c0 7.3-8 11.8-8 11.8Z"/><path d="M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M9 9h6"/><path d="M12 6v6"/></svg>
+                    </button>
+                </div>
+                
+                <!-- Landmark Information Card -->
+                <div id="landmark-info" class="absolute bottom-0 left-0 right-0 p-6 pointer-events-none">
+                    <div class="bg-black/70 backdrop-blur-md border border-gray-800 rounded-lg p-6 max-w-md pointer-events-auto transform translate-y-full opacity-0 transition-all duration-500">
+                        <h2 id="landmark-name" class="text-2xl font-geist-mono mb-2">Landmark Name</h2>
+                        <div id="landmark-details" class="space-y-4">
+                            <p id="landmark-description" class="text-gray-300">Landmark description will appear here.</p>
+                            <div id="landmark-media" class="h-40 bg-gray-800 rounded-lg flex items-center justify-center">
+                                <p class="text-gray-400">Media content</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Add Landmark Modal -->
+                <div id="add-landmark-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md opacity-0 pointer-events-none transition-opacity duration-300">
+                    <div class="bg-gray-900 border border-gray-700 rounded-lg p-6 w-full max-w-md">
+                        <h3 class="text-xl font-geist-mono mb-4">Add Custom Landmark</h3>
+                        <form id="landmark-form" class="space-y-4">
+                            <div>
+                                <label for="landmark-title" class="block text-sm text-gray-400 mb-1">Title</label>
+                                <input type="text" id="landmark-title" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 font-geist-mono focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500">
+                            </div>
+                            <div>
+                                <label for="landmark-type" class="block text-sm text-gray-400 mb-1">Type</label>
+                                <select id="landmark-type" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 font-geist-mono focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500">
+                                    <option value="historical">Historical Site</option>
+                                    <option value="museum">Museum/Gallery</option>
+                                    <option value="park">Natural Park</option>
+                                    <option value="other">Other</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="landmark-desc" class="block text-sm text-gray-400 mb-1">Description</label>
+                                <textarea id="landmark-desc" rows="3" class="w-full bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 font-geist-mono focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500"></textarea>
+                            </div>
+                            <div class="flex justify-end space-x-3 pt-2">
+                                <button type="button" id="cancel-landmark" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 rounded-lg transition-colors">Cancel</button>
+                                <button type="submit" class="px-4 py-2 bg-teal-600 hover:bg-teal-500 rounded-lg transition-colors">Add Landmark</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Cultural Hub View -->
+            <section id="culture-view" class="min-h-screen pt-24 pb-16 px-6 hidden">
+                <div class="max-w-7xl mx-auto">
+                    <h2 class="text-3xl font-geist-mono mb-8">Cultural Showcase</h2>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <!-- Music Section -->
+                        <div class="bg-gray-900/50 backdrop-blur-sm border border-gray-800 rounded-lg p-6">
+                            <div class="flex items-center mb-6">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+                                <h3 class="text-xl font-geist-mono">Music</h3>
+                            </div>
+                            
+                            <div id="music-content" class="space-y-4">
+                                <div class="relative">
+                                    <input type="text" id="music-search" placeholder="Search for artists or genres..." class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 pl-10 focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                                </div>
+                                
+                                <div id="music-results" class="grid grid-cols-2 gap-4">
+                                    <!-- Music cards will be dynamically populated -->
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <!-- Cinema Section -->
+                        <div class="bg-gray-900/50 backdrop-blur-sm border border-gray-800 rounded-lg p-6">
+                            <div class="flex items-center mb-6">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><path d="M4 11v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8"/><path d="M4 11V7a1 1 0 0 1 1-1h2"/><path d="M12 11V6a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v5"/><path d="m4 11 16-4"/><path d="M4 11h16"/></svg>
+                                <h3 class="text-xl font-geist-mono">Cinema</h3>
+                            </div>
+                            
+                            <div id="cinema-content" class="space-y-4">
+                                <div class="relative">
+                                    <input type="text" id="cinema-search" placeholder="Search for movies or directors..." class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 pl-10 focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                                </div>
+                                
+                                <div id="cinema-results" class="grid grid-cols-2 gap-4">
+                                    <!-- Cinema cards will be dynamically populated -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Knowledge Center -->
+                    <div class="mt-8 bg-gray-900/50 backdrop-blur-sm border border-gray-800 rounded-lg p-6">
+                        <div class="flex items-center mb-6">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mr-3"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                            <h3 class="text-xl font-geist-mono">Knowledge Center</h3>
+                        </div>
+                        
+                        <div id="knowledge-content" class="space-y-4">
+                            <div class="relative">
+                                <input type="text" id="knowledge-search" placeholder="Search for facts, history, or cultural information..." class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 pl-10 focus:outline-none focus:ring-1 focus:ring-teal-500 focus:border-teal-500">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                            </div>
+                            
+                            <div id="knowledge-results" class="mt-4 hidden">
+                                <div class="bg-gray-800 border border-gray-700 rounded-lg p-5">
+                                    <h4 id="knowledge-title" class="text-lg font-medium mb-2">Knowledge Title</h4>
+                                    <div id="knowledge-body" class="text-gray-300">
+                                        <p>Knowledge content will appear here.</p>
+                                    </div>
+                                    <div class="mt-4 text-sm text-gray-400">
+                                        Source: <a href="#" id="knowledge-source" class="text-teal-400 hover:underline" target="_blank">Wikipedia</a>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Weather Lens View - Embedded in the Globe and Map Views -->
+            <div id="weather-view" class="hidden">
+                <!-- Weather visualization will be overlaid on the globe and map views -->
+            </div>
+        </main>
+        
+        <!-- Media Detail Modal -->
+        <div id="media-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md opacity-0 pointer-events-none transition-opacity duration-300">
+            <div class="bg-gray-900 border border-gray-700 rounded-lg p-6 w-full max-w-2xl">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 id="media-title" class="text-xl font-geist-mono">Media Title</h3>
+                    <button id="close-media" class="text-gray-400 hover:text-white">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                    </button>
+                </div>
+                <div id="media-container" class="aspect-video bg-gray-800 rounded-lg mb-4 flex items-center justify-center">
+                    <span class="text-gray-500">Media content will appear here</span>
+                </div>
+                <div id="media-description" class="text-gray-300">
+                    <p>Media description will appear here.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <footer class="fixed bottom-0 left-0 right-0 p-4 bg-black/80 backdrop-blur-sm border-t border-gray-800/50 text-center text-sm text-gray-500 z-30">
+            Built with <a href="https://flowith.net" target="_blank" class="text-teal-500 hover:underline">Flowith Oracle</a>.
+        </footer>
+    </div>
+
+    <!-- Scripts -->
+    <script src="utils.js"></script>
+    <script src="earth-data.js"></script>
+    <script src="map-data.js"></script>
+    <script src="culture-data.js"></script>
+    <script src="globe-visualization.js"></script>
+    <script src="weather-visualization.js"></script>
+    <script src="country-info.js"></script>
+    <script src="cultural-showcase.js"></script>
+    <script src="2d-map.js"></script>
+    <script src="landmarks.js"></script>
+    <script src="ui-components.js"></script>
+    <script src="search-functionality.js"></script>
+    <script src="script.js"></script>
+    <script>
+        window.addEventListener("wheel", (e)=> {
+          const isPinching = e.ctrlKey
+          if(isPinching) e.preventDefault()
+        }, { passive: false })
+    </script>
+</body>
+</html>
