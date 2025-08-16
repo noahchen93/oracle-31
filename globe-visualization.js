@@ -58,8 +58,10 @@ function handleCountryClick(polygon) {
         .polygonSideColor(country => country.__selected ? 'rgba(22, 184, 191, 0.5)' : 'rgba(150, 150, 150, 0.2)');
 
     // Center view on the selected country
-    const countryLat = polygon.properties.lat || 0;
-    const countryLng = polygon.properties.lng || 0;
+    // Get centroid coordinates for the country
+    const centroid = getCountryCentroid(polygon);
+    const countryLat = centroid.lat;
+    const countryLng = centroid.lng;
     
     globeEl.pointOfView({
         lat: countryLat,
@@ -68,7 +70,14 @@ function handleCountryClick(polygon) {
     }, 1000);
 
     // Fetch and display country info
-    const countryName = polygon.properties.name;
+    // Try different possible property names for country name
+    const countryName = polygon.properties.name || 
+                       polygon.properties.NAME || 
+                       polygon.properties.country || 
+                       polygon.properties.COUNTRY || 
+                       'Unknown Country';
+    
+    console.log('Clicked country:', countryName, polygon.properties);
     fetchCountryInfo(countryName);
     
     // Update app state
@@ -120,7 +129,7 @@ function resetGlobeView() {
 function toggleWeatherLayer(active) {
     if (active) {
         // Add weather visualization
-        const weatherPoints = earthData.weatherPoints || [];
+        const weatherPoints = (typeof earthData !== 'undefined' && earthData.weatherPoints) || [];
         globeEl
             .htmlElementsData(weatherPoints)
             .htmlElement(point => {
@@ -141,10 +150,12 @@ function toggleWeatherLayer(active) {
 function togglePopulationLayer(active) {
     if (active) {
         // Add population visualization (height-based)
-        globeEl.polygonAltitude(country => {
-            const countryData = earthData.countryData.find(c => c.name === country.properties.name);
-            return countryData ? (countryData.population / 1000000000) * 0.8 : 0.01;
-        });
+        if (typeof earthData !== 'undefined' && earthData.countryData) {
+            globeEl.polygonAltitude(country => {
+                const countryData = earthData.countryData.find(c => c.name === country.properties.name);
+                return countryData ? (parseInt(countryData.population.replace(/,/g, '')) / 1000000000) * 0.8 : 0.01;
+            });
+        }
     } else {
         // Reset polygon heights
         globeEl.polygonAltitude(0.01);
@@ -155,7 +166,7 @@ function togglePopulationLayer(active) {
 function toggleCultureLayer(active) {
     if (active) {
         // Add cultural points
-        const culturalPoints = earthData.culturalPoints || [];
+        const culturalPoints = (typeof earthData !== 'undefined' && earthData.culturalPoints) || [];
         const pointsData = culturalPoints.map(point => ({
             lat: point.lat,
             lng: point.lng,
@@ -213,4 +224,34 @@ function getCultureColor(type) {
         case 'festival': return '#9b5de5';
         default: return '#ffffff';
     }
+}
+
+// Helper function to calculate country centroid
+function getCountryCentroid(polygon) {
+    // If the polygon has pre-calculated centroid properties
+    if (polygon.properties && polygon.properties.latitude && polygon.properties.longitude) {
+        return {
+            lat: polygon.properties.latitude,
+            lng: polygon.properties.longitude
+        };
+    }
+    
+    // Fallback: calculate approximate centroid from bounding box
+    if (polygon.geometry && polygon.geometry.coordinates) {
+        // For simplicity, we'll use the first coordinate as a fallback
+        // In a real implementation, you would calculate the actual centroid
+        const coords = polygon.geometry.coordinates[0][0];
+        if (coords && coords.length >= 2) {
+            return {
+                lat: coords[1],
+                lng: coords[0]
+            };
+        }
+    }
+    
+    // Default fallback
+    return {
+        lat: 0,
+        lng: 0
+    };
 }

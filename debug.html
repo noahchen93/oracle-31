@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Debug GeoJSON Data</title>
+</head>
+<body>
+    <h1>GeoJSON Data Debug</h1>
+    <pre id="output"></pre>
+
+    <script src="https://unpkg.com/world-atlas@2/countries-110m.json"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+    <script>
+        // Fetch and display GeoJSON data structure
+        fetch('https://unpkg.com/world-atlas@2/countries-110m.json')
+            .then(res => res.json())
+            .then(worldData => {
+                const countries = topojson.feature(worldData, worldData.objects.countries).features;
+                console.log('First country data:', countries[0]);
+                document.getElementById('output').textContent = JSON.stringify(countries[0], null, 2);
+                
+                // Check properties structure
+                console.log('Properties keys:', Object.keys(countries[0].properties));
+            });
+    </script>
+</body>
+</html>

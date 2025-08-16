@@ -5,18 +5,23 @@
 function fetchCountryInfo(countryName) {
     if (!countryName) return;
     
+    console.log('Fetching info for country:', countryName);
+    
     // If we have data in our earth-data.js file, use that first
     const mockData = getMockCountryData(countryName);
     if (mockData) {
+        console.log('Using mock data for:', countryName);
         displayCountryInfo(mockData);
         return;
     }
     
     // Otherwise try to fetch from the API
     const apiUrl = `https://restcountries.com/v3.1/name/${encodeURIComponent(countryName)}`;
+    console.log('Fetching from API:', apiUrl);
     
     axios.get(apiUrl)
         .then(response => {
+            console.log('API response:', response.data);
             if (response.data && response.data.length > 0) {
                 const country = response.data[0];
                 processCountryData(country);
@@ -56,9 +61,17 @@ function processCountryData(country) {
 
 // Display country information on the UI
 function displayCountryInfo(countryData) {
+    console.log('Displaying country info:', countryData);
+    
     const countryInfoCard = document.getElementById('country-info-card');
     const countryName = document.getElementById('country-name');
     const countryDetails = document.getElementById('country-details');
+    
+    // Check if elements exist
+    if (!countryInfoCard || !countryName || !countryDetails) {
+        console.error('Country info elements not found in DOM');
+        return;
+    }
     
     // Update card title
     countryName.textContent = countryData.name;
@@ -125,35 +138,51 @@ function displayCountryInfo(countryData) {
     countryInfoCard.style.transform = 'translateY(0)';
     
     // Add event listeners to buttons
-    document.getElementById('explore-culture-btn').addEventListener('click', () => {
-        // Switch to culture view and focus on this country
-        switchView('culture');
-        // Pre-populate search with country name
-        document.getElementById('knowledge-search').value = countryData.name;
-        // Trigger search
-        searchKnowledge(countryData.name);
-    });
-    
-    document.getElementById('view-on-map-btn').addEventListener('click', () => {
-        // Switch to map view and center on country coordinates
-        switchView('map');
-        // Center map on country coordinates
-        setTimeout(() => {
-            centerMapOnCoordinates(countryData.coordinates[0], countryData.coordinates[1], 5);
-        }, 800);
-    });
+    setTimeout(() => {
+        const exploreBtn = document.getElementById('explore-culture-btn');
+        const viewBtn = document.getElementById('view-on-map-btn');
+        
+        if (exploreBtn) {
+            exploreBtn.addEventListener('click', () => {
+                // Switch to culture view and focus on this country
+                switchView('culture');
+                // Pre-populate search with country name
+                document.getElementById('knowledge-search').value = countryData.name;
+                // Trigger search
+                searchKnowledge(countryData.name);
+            });
+        }
+        
+        if (viewBtn) {
+            viewBtn.addEventListener('click', () => {
+                // Switch to map view and center on country coordinates
+                switchView('map');
+                // Center map on country coordinates
+                setTimeout(() => {
+                    centerMapOnCoordinates(countryData.coordinates[0], countryData.coordinates[1], 5);
+                }, 800);
+            });
+        }
+    }, 100); // Small delay to ensure DOM is updated
 }
 
 // Get mock country data from our local database
 function getMockCountryData(countryName) {
-    if (!earthData || !earthData.countryData) return null;
+    if (typeof earthData === 'undefined' || !earthData.countryData) {
+        console.log('Earth data not available');
+        return null;
+    }
+    
+    console.log('Searching for country:', countryName);
+    console.log('Available countries:', earthData.countryData.map(c => c.name));
     
     // Find the country in our mock data
     const country = earthData.countryData.find(c => 
         c.name.toLowerCase() === countryName.toLowerCase() || 
-        c.officialName?.toLowerCase() === countryName.toLowerCase()
+        (c.officialName && c.officialName.toLowerCase() === countryName.toLowerCase())
     );
     
+    console.log('Found country:', country);
     return country;
 }
 
